@@ -1,0 +1,23 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "CleanHAR Secret Scrubbing & Forensics Output",
+  "description": "Structured dataset rows, overview table, and key-value summary for CleanHAR HAR/cURL/HTTP secret scrubbing and incident forensics.",
+  "type": "object",
+  "properties": {
+    "overviewTable": {
+      "type": "string",
+      "title": "HAR Forensics Overview Table",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?view=overview&format=json"
+    },
+    "fullDataset": {
+      "type": "string",
+      "title": "Full HAR Forensics Dataset (JSON)",
+      "template": "{{links.apiDefaultDatasetUrl}}/items?format=json"
+    },
+    "auditSummary": {
+      "type": "string",
+      "title": "Run Summary (AUDIT_SUMMARY)",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/AUDIT_SUMMARY"
+    }
+  }
+}

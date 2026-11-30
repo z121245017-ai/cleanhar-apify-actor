@@ -1,0 +1,53 @@
+{
+  "actorSpecification": 1,
+  "name": "cleanhar-har-secret-scrubber",
+  "title": "CleanHAR — HAR, cURL & HTTP Secret Scrubber & Forensic Auditor",
+  "description": "Scrub browser HAR 1.2 archives, DevTools Copy-as-cURL dumps, and HTTP traces with HMAC-SHA256 correlation tags ([JWT#1 · EXPIRED]) while diagnosing 4xx/5xx/CORS/latency failures.",
+  "version": "1.0",
+  "buildTag": "latest",
+  "meta": {
+    "templateId": "js-empty"
+  },
+  "minMemoryMbytes": 256,
+  "maxMemoryMbytes": 1024,
+  "input": "./input_schema.json",
+  "output": "./output_schema.json",
+  "dockerfile": "../Dockerfile",
+  "storages": {
+    "dataset": {
+      "actorSpecification": 1,
+      "views": {
+        "overview": {
+          "title": "HAR Scrubbing & Forensics Overview",
+          "transformation": {
+            "fields": [
+              "target",
+              "detectedKind",
+              "totalEntries",
+              "failingCount",
+              "secretsScrubbed",
+              "expiredJwtUses",
+              "p95LatencyMs",
+              "sanitizedKey",
+              "reportKey"
+            ]
+          },
+          "display": {
+            "component": "table",
+            "properties": {
+              "target": { "label": "Target Capture", "format": "text" },
+              "detectedKind": { "label": "Format", "format": "text" },
+              "totalEntries": { "label": "Requests", "format": "number" },
+              "failingCount": { "label": "Failures", "format": "number" },
+              "secretsScrubbed": { "label": "Secrets Scrubbed", "format": "number" },
+              "expiredJwtUses": { "label": "Expired JWTs", "format": "number" },
+              "p95LatencyMs": { "label": "P95 (ms)", "format": "number" },
+              "sanitizedKey": { "label": "Sanitized KV Key", "format": "text" },
+              "reportKey": { "label": "Report KV Key", "format": "text" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

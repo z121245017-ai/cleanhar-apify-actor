@@ -1,0 +1,70 @@
+{
+  "title": "CleanHAR Secret Scrubber & Forensics Input",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "captureUrls": {
+      "title": "Remote HAR / cURL / HTTP Trace URLs",
+      "type": "array",
+      "description": "List of HTTPS URLs pointing to .har, cURL, or raw HTTP trace files to fetch and scrub.",
+      "editor": "stringList",
+      "prefill": []
+    },
+    "rawCapture": {
+      "title": "Inline HAR 1.2 / Copy-as-cURL / HTTP Trace",
+      "type": "string",
+      "description": "Optional raw HAR 1.2 JSON, DevTools Copy-as-cURL command, or raw HTTP trace to scrub directly.",
+      "editor": "textarea"
+    },
+    "scrubEmail": {
+      "title": "Scrub Emails",
+      "type": "boolean",
+      "description": "Replace email addresses with correlated [EMAIL#N_hash] tags.",
+      "default": true
+    },
+    "scrubPhone": {
+      "title": "Scrub Phone Numbers",
+      "type": "boolean",
+      "description": "Replace phone numbers with correlated [PHONE#N_hash] tags.",
+      "default": true
+    },
+    "scrubIpv4": {
+      "title": "Scrub IPv4 Addresses",
+      "type": "boolean",
+      "description": "Replace IPv4 addresses with correlated [IPV4#N_hash] tags.",
+      "default": true
+    },
+    "slowThresholdMs": {
+      "title": "Slow Request Threshold (ms)",
+      "type": "integer",
+      "description": "Latency threshold in milliseconds above which requests are flagged in the waterfall summary.",
+      "default": 1000,
+      "minimum": 50
+    },
+    "generateMarkdownReport": {
+      "title": "Generate Forensic Markdown Incident Report",
+      "type": "boolean",
+      "description": "Generate a GitHub/Jira-ready sanitized forensic incident summary in Key-Value Store (charges forensic-report-generated).",
+      "default": true
+    },
+    "reportLanguage": {
+      "title": "Report Language",
+      "type": "string",
+      "description": "Output language for the generated forensic Markdown incident summary.",
+      "enum": ["en", "zh"],
+      "default": "en"
+    },
+    "sessionSalt": {
+      "title": "Deterministic Session Salt (Optional)",
+      "type": "string",
+      "description": "Optional shared salt so identical tokens map to identical HMAC correlation hashes across captures.",
+      "editor": "textfield"
+    },
+    "useDemoIfEmpty": {
+      "title": "Run Built-In Demo Capture If Empty",
+      "type": "boolean",
+      "description": "When no URLs or inline capture are provided, audit a realistic synthetic HAR 1.2 capture with an expired JWT auth race.",
+      "default": true
+    }
+  }
+}
