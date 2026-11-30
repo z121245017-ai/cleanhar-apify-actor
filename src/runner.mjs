@@ -92,11 +92,19 @@ export async function runCleanHarActor(input = {}, runtime = {}, options = {}) {
   const sessionSalt = typeof input.sessionSalt === 'string' && input.sessionSalt.trim() ? input.sessionSalt.trim() : undefined;
 
   const log = runtime.log || { info: () => {}, warning: () => {}, error: () => {} };
-  const charge = async (eventName, count = 1) => {
-    if (typeof runtime.charge === 'function') {
-      return await runtime.charge({ eventName, count });
+  const blockedEvents = new Set();
+  const canCharge = async (eventName) =>
+    !blockedEvents.has(eventName) && (!runtime.canCharge || await runtime.canCharge(eventName));
+  const charge = async (eventName) => {
+    if (!await canCharge(eventName)) return false;
+    if (!runtime.charge) return true;
+
+    const result = await runtime.charge({ eventName, count: 1 });
+    for (const [event, remaining] of Object.entries(result.chargeableWithinLimit ?? {})) {
+      if (remaining < 1) blockedEvents.add(event);
     }
-    return { chargedCount: count, chargeLimitReached: false };
+    if (result.eventChargeLimitReached) blockedEvents.add(eventName);
+    return result.chargedCount === 1;
   };
   const pushData = async (item) => {
     if (typeof runtime.pushData === 'function') await runtime.pushData(item);
@@ -118,69 +126,72 @@ export async function runCleanHarActor(input = {}, runtime = {}, options = {}) {
   const captureUrls = Array.isArray(input.captureUrls) ? input.captureUrls : [];
   for (const rawUrl of captureUrls) {
     const trimmed = String(rawUrl || '').trim();
-    if (!trimmed) continue;
-    try {
-      const res = await fetchFn(trimmed, {
-        headers: { 'User-Agent': `cleanhar-apify-actor/${ENGINE_VERSION}` },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const parsed = new URL(trimmed);
-      targets.push({
-        target: path.basename(parsed.pathname) || trimmed,
-        sourceUrl: trimmed,
-        content: await res.text(),
-      });
-    } catch (err) {
-      log.warning(`Failed fetching capture URL ${trimmed}: ${err.message}`);
-      await pushData({
-        target: trimmed,
-        sourceUrl: trimmed,
-        detectedKind: 'fetch_error',
-        error: err.message,
-      });
-    }
+    if (trimmed) targets.push({ sourceUrl: trimmed });
   }
 
-  if (targets.length === 0 && input.useDemoIfEmpty !== false) {
-    targets.push({
-      target: 'demo-auth-race.har',
-      sourceUrl: null,
-      content: buildDemoHarCapture(),
-    });
+  if (input.useDemoIfEmpty !== false) {
+    targets.push({ target: 'demo-auth-race.har', sourceUrl: null, demo: true });
   }
 
   const results = [];
   let stopDueToBudget = false;
 
-  for (let i = 0; i < targets.length; i += 1) {
-    if (stopDueToBudget) break;
-    const item = targets[i];
+  for (const item of targets) {
+    if (item.demo && results.length > 0) continue;
+    if (!await canCharge(PPE_EVENTS.CAPTURE_SCRUBBED)) {
+      stopDueToBudget = true;
+      break;
+    }
+
+    if (item.sourceUrl) {
+      try {
+        const res = await fetchFn(item.sourceUrl, {
+          headers: { 'User-Agent': `cleanhar-apify-actor/${ENGINE_VERSION}` },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        item.target = path.basename(new URL(item.sourceUrl).pathname) || item.sourceUrl;
+        item.content = await res.text();
+      } catch (err) {
+        log.warning(`Failed fetching capture URL ${item.sourceUrl}: ${err.message}`);
+        await pushData({
+          target: item.sourceUrl,
+          sourceUrl: item.sourceUrl,
+          detectedKind: 'fetch_error',
+          error: err.message,
+        });
+        continue;
+      }
+    } else if (item.demo) {
+      item.content = buildDemoHarCapture();
+    }
     const scan = sanitizeCapture(item.content, {
       scrubPii,
       slowThresholdMs,
       salt: sessionSalt,
     });
 
-    const chargeAudit = await charge(PPE_EVENTS.CAPTURE_SCRUBBED, 1);
-    if (chargeAudit?.chargeLimitReached) stopDueToBudget = true;
+    if (!await charge(PPE_EVENTS.CAPTURE_SCRUBBED)) {
+      stopDueToBudget = true;
+      break;
+    }
 
-    const baseKey = sanitizeKvKey(`cleanhar-${i + 1}-${item.target}`);
+    const baseKey = sanitizeKvKey(`cleanhar-${results.length + 1}-${item.target}`);
     const sanitizedKey = `${baseKey}-sanitized.${scan.kind === 'har' || scan.kind === 'har_entry' ? 'json' : 'txt'}`;
     await setValue(sanitizedKey, scan.sanitizedText, {
       contentType: scan.kind === 'har' || scan.kind === 'har_entry' ? 'application/json; charset=utf-8' : 'text/plain; charset=utf-8',
     });
 
     let reportKey = null;
-    if (generateMarkdownReport && !stopDueToBudget && scan.status === 'complete') {
+    if (generateMarkdownReport && scan.status === 'complete') {
       const md = generateForensicMarkdownReport(scan, {
         lang: reportLanguage,
         title: `## CleanHAR Forensics — ${item.target}`,
       });
-      if (md) {
-        const chargeReport = await charge(PPE_EVENTS.FORENSIC_REPORT_GENERATED, 1);
-        if (chargeReport?.chargeLimitReached) stopDueToBudget = true;
+      if (md && await charge(PPE_EVENTS.FORENSIC_REPORT_GENERATED)) {
         reportKey = `${baseKey}-report.md`;
         await setValue(reportKey, md, { contentType: 'text/markdown; charset=utf-8' });
+      } else if (md) {
+        stopDueToBudget = true;
       }
     }
 
